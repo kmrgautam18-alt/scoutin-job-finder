@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "JobListing": {
+      "title": "Job Listing",
+      "description": "Public scraped or seeded software and tech job listing targeting India and global remote roles.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "company": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 80 },
+        "workMode": { "type": "string", "enum": ["remote", "hybrid", "onsite"] },
+        "roleCategory": { "type": "string", "maxLength": 80 },
+        "experienceLevel": { "type": "string", "maxLength": 60 },
+        "salaryText": { "type": "string", "maxLength": 100 },
+        "salaryMinLpa": { "type": "number" },
+        "salaryMaxLpa": { "type": "number" },
+        "skills": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "source": { "type": "string", "enum": ["remotive", "arbeitnow", "themuse", "rss", "html", "seed"] },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "sourceUrl": { "type": "string", "maxLength": 600, "pattern": "^https?://" },
+        "dedupeKey": { "type": "string", "maxLength": 128 },
+        "isIndiaRelevant": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "postedAt": { "type": "string", "maxLength": 64 },
+        "scrapedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["title", "company", "location", "city", "workMode", "source", "sourceUrl", "isPublic", "scrapedAt"]
+    },
+    "ApplicationRecord": {
+      "title": "Application Record",
+      "description": "Private per-user saved job bookmark, manual job entry, and application status tracker.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "jobId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "company": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 160 },
+        "workMode": { "type": "string", "enum": ["remote", "hybrid", "onsite"] },
+        "salaryText": { "type": "string", "maxLength": 100 },
+        "sourceUrl": { "type": "string", "maxLength": 600, "pattern": "^https?://" },
+        "source": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["saved", "applied", "interview", "offer", "rejected"] },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "followUpDate": { "type": "string", "maxLength": 32 },
+        "appliedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "title", "company", "location", "workMode", "status", "priority", "createdAt", "updatedAt"]
+    },
+    "ScrapeSource": {
+      "title": "Scrape Source",
+      "description": "Private per-user custom scraper configuration for RSS feeds, HTML career pages, ATS boards, or public job API queries.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["api", "rss", "html"] },
+        "url": { "type": "string", "maxLength": 600, "pattern": "^https?://" },
+        "query": { "type": "string", "maxLength": 160 },
+        "selector": { "type": "string", "maxLength": 200 },
+        "enabled": { "type": "boolean" },
+        "lastStatus": { "type": "string", "enum": ["idle", "success", "error"] },
+        "lastScrapedAt": { "type": "string", "maxLength": 64 },
+        "lastFoundCount": { "type": "number" },
+        "lastError": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "name", "type", "url", "enabled", "lastStatus", "lastFoundCount", "createdAt", "updatedAt"]
+    },
+    "ScrapeRun": {
+      "title": "Scrape Run",
+      "description": "Server-owned execution telemetry log for built-in and custom job scraper runs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "isPublic": { "type": "boolean" },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "sourceName": { "type": "string", "maxLength": 140 },
+        "sourceType": { "type": "string", "enum": ["api", "rss", "html", "seed"] },
+        "status": { "type": "string", "enum": ["completed", "partial", "failed"] },
+        "fetchedCount": { "type": "number" },
+        "addedCount": { "type": "number" },
+        "duplicateCount": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "durationMs": { "type": "number" },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "finishedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "isPublic", "sourceName", "sourceType", "status", "fetchedCount", "addedCount", "duplicateCount", "durationMs", "startedAt", "finishedAt"]
+    },
+    "UserProfile": {
+      "title": "User Match Profile",
+      "description": "Owner-private job search preferences including extracted resume skills, watched target companies, and saved search queries.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "resumeSkills": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "watchedCompanies": { "type": "array", "items": { "type": "string", "maxLength": 120 } },
+        "savedSearches": { "type": "array", "items": { "type": "string", "maxLength": 120 } },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "resumeSkills", "watchedCompanies", "savedSearches", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/jobs/{jobId}": {
+      "schema": "JobListing",
+      "description": "Public catalog of scraped and seeded India tech job listings (server-written only)."
+    },
+    "/applications/{applicationId}": {
+      "schema": "ApplicationRecord",
+      "description": "Owner-scoped saved jobs, manual entries, and application status tracker."
+    },
+    "/scrapeSources/{sourceId}": {
+      "schema": "ScrapeSource",
+      "description": "Owner-scoped custom RSS, HTML, ATS, and API job scraper target configurations."
+    },
+    "/scrapeRuns/{runId}": {
+      "schema": "ScrapeRun",
+      "description": "Server-written history log of scraper executions (public seed runs or owner-private runs)."
+    },
+    "/userProfiles/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner-private resume match skills, watched target companies, and saved search filters."
+    }
+  }
+}

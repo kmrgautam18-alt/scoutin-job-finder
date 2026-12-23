@@ -1,0 +1,186 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   /jobs/{jobId} (server-written only; public job catalog)
+//   /applications/{applicationId} (owner-scoped saved jobs & manual tracker entries, with optional followUpDate)
+//   /scrapeSources/{sourceId} (owner-scoped custom RSS/HTML/ATS/API scraper targets; telemetry locked to server)
+//   /scrapeRuns/{runId} (server-written only; scraper execution telemetry)
+//   /userProfiles/{userId} (owner-scoped resume skills, watched target companies, and saved searches)
+//
+// Access Matrix:
+//   /jobs/{jobId}                 -> get/list: isPublic == true; create/update/delete: denied (server Admin SDK only)
+//   /applications/{applicationId} -> get/list/delete: owner only; create: authenticated owner + valid schema; update: owner + immutable ownerId/createdAt/jobId/source + valid schema
+//   /scrapeSources/{sourceId}     -> get/list/delete: owner only; create: authenticated owner + initial idle telemetry + valid schema; update: owner + immutable ownerId/createdAt/telemetry + valid schema
+//   /scrapeRuns/{runId}           -> get/list: isPublic == true OR owner; create/update/delete: denied (server Admin SDK only)
+//   /userProfiles/{userId}        -> get/delete: ownerId == userId == auth.uid; list: denied; create/update: owner == userId == auth.uid + valid schema
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerId) {
+      return isAuthenticated() && request.auth.uid == ownerId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() <= 600
+        && url.matches("^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/.*)?$");
+    }
+
+    function isOptionalUrl(url) {
+      return url == "" || isValidUrl(url);
+    }
+
+    function isValidTimestampStr(val) {
+      return val is string
+        && val.size() > 0
+        && val.size() <= 64
+        && val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$");
+    }
+
+    function isOptionalTimestampStr(val) {
+      return val == "" || isValidTimestampStr(val);
+    }
+
+    function isOptionalDateStr(val) {
+      return val == "" || (val is string && val.size() <= 32 && val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"));
+    }
+
+    function isValidApplication(data) {
+      let requiredFields = [
+        'ownerId', 'title', 'company', 'location',
+        'workMode', 'status', 'priority', 'createdAt', 'updatedAt'
+      ];
+      let allowedFields = [
+        'ownerId', 'jobId', 'title', 'company', 'location',
+        'workMode', 'salaryText', 'sourceUrl', 'source',
+        'status', 'priority', 'notes', 'followUpDate', 'appliedAt', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(allowedFields)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.company is string && data.company.size() > 0 && data.company.size() <= 160
+        && data.location is string && data.location.size() > 0 && data.location.size() <= 160
+        && data.workMode in ['remote', 'hybrid', 'onsite']
+        && data.status in ['saved', 'applied', 'interview', 'offer', 'rejected']
+        && data.priority in ['high', 'medium', 'low']
+        && isValidTimestampStr(data.createdAt)
+        && isValidTimestampStr(data.updatedAt)
+        && data.get('jobId', '') is string && data.get('jobId', '').size() <= 128
+        && data.get('salaryText', '') is string && data.get('salaryText', '').size() <= 100
+        && isOptionalUrl(data.get('sourceUrl', ''))
+        && data.get('source', '') is string && data.get('source', '').size() <= 40
+        && data.get('notes', '') is string && data.get('notes', '').size() <= 2000
+        && isOptionalDateStr(data.get('followUpDate', ''))
+        && isOptionalTimestampStr(data.get('appliedAt', ''));
+    }
+
+    function isValidScrapeSource(data) {
+      let requiredFields = [
+        'ownerId', 'name', 'type', 'url', 'enabled',
+        'lastStatus', 'lastFoundCount', 'createdAt', 'updatedAt'
+      ];
+      let allowedFields = [
+        'ownerId', 'name', 'type', 'url', 'query', 'selector',
+        'enabled', 'lastStatus', 'lastScrapedAt', 'lastFoundCount',
+        'lastError', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(allowedFields)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.type in ['api', 'rss', 'html']
+        && isValidUrl(data.url)
+        && data.get('query', '') is string && data.get('query', '').size() <= 160
+        && data.get('selector', '') is string && data.get('selector', '').size() <= 200
+        && data.enabled is bool
+        && data.lastStatus in ['idle', 'success', 'error']
+        && isOptionalTimestampStr(data.get('lastScrapedAt', ''))
+        && data.lastFoundCount is int && data.lastFoundCount >= 0 && data.lastFoundCount <= 10000
+        && data.get('lastError', '') is string && data.get('lastError', '').size() <= 400
+        && isValidTimestampStr(data.createdAt)
+        && isValidTimestampStr(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      let requiredFields = ['ownerId', 'resumeSkills', 'watchedCompanies', 'savedSearches', 'updatedAt'];
+      let allowedFields = ['ownerId', 'resumeSkills', 'watchedCompanies', 'savedSearches', 'updatedAt'];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(allowedFields)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.resumeSkills is list && data.resumeSkills.size() <= 40
+        && data.watchedCompanies is list && data.watchedCompanies.size() <= 50
+        && data.savedSearches is list && data.savedSearches.size() <= 20
+        && isValidTimestampStr(data.updatedAt);
+    }
+
+    // Public catalog of scraped & seeded jobs (server Admin SDK writes only)
+    match /jobs/{jobId} {
+      allow get, list: if resource.data.get('isPublic', false) == true;
+      allow create, update, delete: if false;
+    }
+
+    // Private per-user saved jobs, manual entries, and application status tracker
+    match /applications/{applicationId} {
+      allow get, list: if isOwner(resource.data.get('ownerId', ''));
+      allow create: if isAuthenticated()
+        && isValidApplication(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isOwner(resource.data.get('ownerId', ''))
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'jobId', 'source'])
+        && isValidApplication(request.resource.data);
+      allow delete: if isOwner(resource.data.get('ownerId', ''));
+    }
+
+    // Private per-user custom RSS/HTML/ATS/API scraper target configurations
+    match /scrapeSources/{sourceId} {
+      allow get, list: if isOwner(resource.data.get('ownerId', ''));
+      allow create: if isAuthenticated()
+        && isValidScrapeSource(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.lastStatus == 'idle'
+        && request.resource.data.lastFoundCount == 0
+        && request.resource.data.get('lastError', '') == ''
+        && request.resource.data.get('lastScrapedAt', '') == '';
+      allow update: if isOwner(resource.data.get('ownerId', ''))
+        && areImmutableFieldsUnchanged([
+          'ownerId', 'createdAt', 'lastStatus', 'lastScrapedAt', 'lastFoundCount', 'lastError'
+        ])
+        && isValidScrapeSource(request.resource.data);
+      allow delete: if isOwner(resource.data.get('ownerId', ''));
+    }
+
+    // Server-owned scraper run execution logs
+    match /scrapeRuns/{runId} {
+      allow get, list: if resource.data.get('isPublic', false) == true || isOwner(resource.data.get('ownerId', ''));
+      allow create, update, delete: if false;
+    }
+
+    // Owner-private resume skills, watched target companies, and saved search filters
+    match /userProfiles/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserProfile(request.resource.data)
+        && request.resource.data.ownerId == userId;
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidUserProfile(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
